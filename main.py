@@ -31,6 +31,7 @@ _projects_dir = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_projects_dir))
 
 from config import BOT_TOKEN, MY_CHAT_ID, SUPER_GROUP_ID, Topic
+import commands
 
 
 # Configure logging
@@ -158,8 +159,10 @@ async def lifespan(app: FastAPI):
     # Initialize and start Telegram bot
     app_telegram = Application.builder().token(BOT_TOKEN).build()
 
-    # Add handlers
-    app_telegram.add_handler(CommandHandler("start", start_command))
+    # Add handlers - register all commands from commands.py
+    for name, _, handler in commands.COMMANDS:
+        app_telegram.add_handler(CommandHandler(name, handler))
+
     app_telegram.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message)
     )
