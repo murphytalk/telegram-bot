@@ -1,0 +1,5 @@
+{% if send_success %}
+<div class="text-green-500">Message sent successfully!</div>
+{% elif send_error %}
+<div class="text-red-500">Error: {{ send_error }}</div>
+{% endif %}

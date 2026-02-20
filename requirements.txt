@@ -1,0 +1,6 @@
+python-telegram-bot>=20.0
+fastapi
+uvicorn
+jinja2
+python-multipart
+pyyaml
