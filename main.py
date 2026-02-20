@@ -3,7 +3,6 @@ from pathlib import Path
 import asyncio
 import logging
 import io
-import html
 from datetime import datetime
 from contextlib import asynccontextmanager
 
@@ -113,21 +112,19 @@ async def send_msg(
 
     Args:
         chat_id: Target chat ID
-        message: Message text (hashtags will be escaped)
+        message: Message text (valid MarkdownV2)
         message_thread_id: Message thread ID (omit for MY_CHAT_ID)
         df: Optional pandas DataFrame to include
     """
     if not app_telegram:
         raise RuntimeError("Bot not initialized")
 
-    # Escape HTML special characters (handles hashtags and other special chars)
-    safe_message = html.escape(message)
-
     # Send message without DataFrame
     if df is None:
         await app_telegram.bot.send_message(
             chat_id=chat_id,
-            text=safe_message,
+            text=message,
+            parse_mode="MarkdownV2",
             message_thread_id=message_thread_id if chat_id != MY_CHAT_ID else None,
         )
         return
@@ -136,10 +133,11 @@ async def send_msg(
     ascii_table = _render_dataframe_ascii(df)
 
     # Send message with ASCII table
-    full_message = f"{safe_message}\n\n```\n{ascii_table}\n```"
+    full_message = f"{message}\n\n```\n{ascii_table}\n```"
     await app_telegram.bot.send_message(
         chat_id=chat_id,
         text=full_message,
+        parse_mode="MarkdownV2",
         message_thread_id=message_thread_id if chat_id != MY_CHAT_ID else None,
     )
 
