@@ -2,6 +2,8 @@ import sys
 from pathlib import Path
 import asyncio
 import logging
+import io
+import html
 from datetime import datetime
 from contextlib import asynccontextmanager
 
@@ -18,12 +20,17 @@ from telegram.ext import (
     filters,
     ContextTypes,
 )
+import pandas as pd
+from prettytable import PrettyTable
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
 
 # Get projects directory (2 levels up from this file)
 _projects_dir = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_projects_dir))
 
-from config import BOT_TOKEN, MY_CHAT_ID
+from config import BOT_TOKEN, MY_CHAT_ID, SUPER_GROUP_ID, Topic
 
 
 # Configure logging
@@ -45,6 +52,103 @@ app_telegram: Application | None = None
 class SendMessageRequest(BaseModel):
     chat_id: str
     text: str
+
+
+def _render_dataframe_ascii(df: pd.DataFrame) -> str:
+    """Render DataFrame as ASCII table using prettytable."""
+    table = PrettyTable()
+    table.field_names = list(df.columns)
+
+    # Limit rows to prevent too large output
+    display_df = df.head(20)
+    for _, row in display_df.iterrows():
+        table.add_row([str(val) for val in row.values])
+
+    if len(df) > 20:
+        table.add_row(["..."] * len(df.columns))
+
+    return table.get_string()
+
+
+def _render_dataframe_as_image(df: pd.DataFrame) -> io.BytesIO:
+    """Render DataFrame as an image using matplotlib."""
+    fig, ax = plt.subplots(figsize=(max(8, len(df.columns) * 2), min(max(4, len(df) * 0.4), 12)))
+    ax.axis('off')
+
+    # Create table
+    table = ax.table(
+        cellText=df.values,
+        colLabels=df.columns,
+        cellLoc='center',
+        loc='center',
+        colColours=['#4a90d9'] * len(df.columns)
+    )
+    table.auto_set_font_size(False)
+    table.set_fontsize(9)
+    table.scale(1.2, 1.5)
+
+    # Style header
+    for j in range(len(df.columns)):
+        table[(0, j)].set_text_props(weight='bold', color='white')
+
+    plt.tight_layout()
+
+    # Save to buffer
+    buf = io.BytesIO()
+    plt.savefig(buf, format='png', dpi=100, bbox_inches='tight', facecolor='#1f2937')
+    plt.close(fig)
+    buf.seek(0)
+    return buf
+
+
+async def send_msg(
+    chat_id: str,
+    message: str,
+    message_thread_id: int | None = None,
+    df: pd.DataFrame | None = None,
+):
+    """
+    Send a message with optional DataFrame attachment.
+
+    Args:
+        chat_id: Target chat ID
+        message: Message text (hashtags will be escaped)
+        message_thread_id: Message thread ID (omit for MY_CHAT_ID)
+        df: Optional pandas DataFrame to include
+    """
+    if not app_telegram:
+        raise RuntimeError("Bot not initialized")
+
+    # Escape HTML special characters (handles hashtags and other special chars)
+    safe_message = html.escape(message)
+
+    # Send message without DataFrame
+    if df is None:
+        await app_telegram.bot.send_message(
+            chat_id=chat_id,
+            text=safe_message,
+            message_thread_id=message_thread_id if chat_id != MY_CHAT_ID else None,
+        )
+        return
+
+    # Render DataFrame as ASCII table
+    ascii_table = _render_dataframe_ascii(df)
+
+    # Send message with ASCII table
+    full_message = f"{safe_message}\n\n```\n{ascii_table}\n```"
+    await app_telegram.bot.send_message(
+        chat_id=chat_id,
+        text=full_message,
+        message_thread_id=message_thread_id if chat_id != MY_CHAT_ID else None,
+    )
+
+    # Send DataFrame as image
+    image_buf = _render_dataframe_as_image(df)
+    await app_telegram.bot.send_photo(
+        chat_id=chat_id,
+        photo=image_buf,
+        message_thread_id=message_thread_id if chat_id != MY_CHAT_ID else None,
+    )
 
 
 @asynccontextmanager
@@ -118,7 +222,7 @@ async def send_message(req: SendMessageRequest):
         return {"error": "Bot not initialized"}, 500
 
     try:
-        await app_telegram.bot.send_message(chat_id=req.chat_id, text=req.text)
+        await send_msg(chat_id=req.chat_id, message=req.text)
         return {"success": True, "chat_id": req.chat_id}
     except Exception as e:
         return {"error": str(e)}, 400
@@ -127,6 +231,7 @@ async def send_message(req: SendMessageRequest):
 # Dashboard Routes
 @app.get("/", response_class=HTMLResponse)
 async def dashboard(request: Request):
+    topics = [(t.name, t.value) for t in Topic]
     return templates.TemplateResponse(
         "index.html",
         {
@@ -136,25 +241,41 @@ async def dashboard(request: Request):
             "message_count": len(recent_messages),
             "recent_messages": recent_messages[:10],
             "my_chat_id": MY_CHAT_ID,
+            "super_group_id": SUPER_GROUP_ID,
+            "topics": topics,
+            "selected_recipient": "group",
+            "selected_topic": Topic.DailyFinReport.value,
         },
     )
 
 
 @app.post("/dashboard/send", response_class=HTMLResponse)
 async def dashboard_send(
-    request: Request, chat_id: str = Form(...), text: str = Form(...)
+    request: Request,
+    recipient: str = Form(...),
+    topic: str = Form(None),
+    text: str = Form(...),
 ):
+    # Determine chat_id based on recipient
+    if recipient == "group":
+        chat_id = SUPER_GROUP_ID
+    else:
+        chat_id = MY_CHAT_ID
+
     if not app_telegram:
         return HTMLResponse(
             "<div class='text-red-500'>Bot not initialized</div>", status_code=500
         )
 
     try:
-        await app_telegram.bot.send_message(chat_id=chat_id, text=text)
+        message_thread_id = int(topic) if recipient == "group" and topic else None
+        await send_msg(chat_id=chat_id, message=text, message_thread_id=message_thread_id)
         success = True
     except Exception as e:
         success = False
         error_msg = str(e)
+
+    topics = [(t.name, t.value) for t in Topic]
 
     return templates.TemplateResponse(
         "partials/message_form.html",
@@ -165,6 +286,10 @@ async def dashboard_send(
             "message_count": len(recent_messages),
             "recent_messages": recent_messages[:10],
             "my_chat_id": MY_CHAT_ID,
+            "super_group_id": SUPER_GROUP_ID,
+            "topics": topics,
+            "selected_recipient": recipient,
+            "selected_topic": topic,
             "send_success": success,
             "send_error": error_msg if not success else None,
         },
@@ -178,6 +303,19 @@ async def dashboard_messages(request: Request):
         {
             "request": request,
             "recent_messages": recent_messages[:10],
+        },
+    )
+
+
+@app.get("/dashboard/form", response_class=HTMLResponse)
+async def dashboard_form(request: Request):
+    topics = [(t.name, t.value) for t in Topic]
+    return templates.TemplateResponse(
+        "partials/topic_selector.html",
+        {
+            "request": request,
+            "topics": topics,
+            "selected_topic": Topic.DailyFindReport.value,
         },
     )
 

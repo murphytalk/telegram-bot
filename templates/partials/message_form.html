@@ -1,3 +1,36 @@
+<!-- Recipient Selection -->
+<div class="mb-4">
+    <label class="block text-gray-400 text-sm mb-2">Send to</label>
+    <div class="flex gap-4">
+        <label class="flex items-center cursor-pointer">
+            <input type="radio" name="recipient" value="me" class="mr-2"
+                {% if selected_recipient == 'me' %}checked{% endif %}>
+            <span>Me</span>
+        </label>
+        <label class="flex items-center cursor-pointer">
+            <input type="radio" name="recipient" value="group" class="mr-2" hx-get="/dashboard/form" hx-target="#topic-section" hx-swap="innerHTML"
+                {% if selected_recipient == 'group' %}checked{% endif %}>
+            <span>Group</span>
+        </label>
+    </div>
+</div>
+
+<!-- Topic Selection (only for group) -->
+<div id="topic-section" class="mb-4">
+    {% if selected_recipient == 'group' %}
+    <label class="block text-gray-400 text-sm mb-2">Topic</label>
+    <div class="flex flex-wrap gap-4">
+        {% for topic_name, topic_value in topics %}
+        <label class="flex items-center cursor-pointer">
+            <input type="radio" name="topic" value="{{ topic_value }}" class="mr-2"
+                {% if selected_topic == topic_value %}checked{% endif %}>
+            <span>{{ topic_name }}</span>
+        </label>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+
 {% if send_success %}
 <div class="text-green-500">Message sent successfully!</div>
 {% elif send_error %}

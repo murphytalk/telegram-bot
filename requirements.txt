@@ -4,3 +4,6 @@ uvicorn
 jinja2
 python-multipart
 pyyaml
+pandas
+prettytable
+matplotlib
