@@ -27,9 +27,8 @@
             </div>
 
             <div class="bg-gray-800 rounded-lg p-6">
-                <h2 class="text-gray-400 text-sm uppercase mb-2">Uptime</h2>
-                <span class="text-xl font-semibold" id="uptime">{{ uptime_seconds }}</span>
-                <span class="text-gray-400">seconds</span>
+                <h2 class="text-gray-400 text-sm uppercase mb-2">Started At</h2>
+                <span class="text-xl font-semibold" id="uptime">{{ start_time }}</span>
             </div>
 
             <div class="bg-gray-800 rounded-lg p-6">
@@ -139,20 +138,26 @@
     </div>
 
     <script>
-        // Auto-refresh status every 10 seconds
+        // Auto-refresh status every 10 minutes
         setInterval(async () => {
             try {
                 const resp = await fetch('/health');
+                if (!resp.ok) throw new Error('Health check failed');
                 const data = await resp.json();
-                document.getElementById('uptime').textContent = Math.floor(data.uptime_seconds);
+                document.getElementById('uptime').textContent = data.start_time;
                 document.getElementById('message-count').textContent = data.message_count || 0;
 
                 const statusEl = document.getElementById('status-indicator');
-                if (data.bot_status === 'running') {
+                if (data.polling_status === 'running') {
                     statusEl.innerHTML = '<span class="w-3 h-3 bg-green-500 rounded-full mr-2"></span><span class="text-xl font-semibold text-green-500">Running</span>';
+                } else {
+                    statusEl.innerHTML = '<span class="w-3 h-3 bg-red-500 rounded-full mr-2"></span><span class="text-xl font-semibold text-red-500">Down</span>';
                 }
-            } catch (e) {}
-        }, 10000);
+            } catch (e) {
+                const statusEl = document.getElementById('status-indicator');
+                statusEl.innerHTML = '<span class="w-3 h-3 bg-red-500 rounded-full mr-2"></span><span class="text-xl font-semibold text-red-500">Down</span>';
+            }
+        }, 600000);
     </script>
 </body>
 </html>

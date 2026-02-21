@@ -49,3 +49,7 @@ Configuration is imported from `finance_scraper` package (parent directory). Req
 Group chat and topics are defined in `config.py`:
 - `SUPER_GROUP_ID` - Group chat ID
 - `Topic` enum - Message thread IDs for group topics
+
+## Linting
+
+Use `pyright` to lint Python files when requested.

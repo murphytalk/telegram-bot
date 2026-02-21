@@ -42,6 +42,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+# Suppress httpx INFO logs (only show errors)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
 
 def setup_logging(log_file: str | None):
     """Configure logging with optional file output and daily rotation."""
@@ -198,7 +201,8 @@ async def lifespan(app: FastAPI):
     # Start polling in background
     await app_telegram.initialize()
     await app_telegram.start()
-    asyncio.create_task(app_telegram.updater.start_polling())
+    if app_telegram.updater:
+        asyncio.create_task(app_telegram.updater.start_polling())
 
     bot_status = "running"
     logger.info("Telegram bot started with long polling")
@@ -217,13 +221,14 @@ templates = Jinja2Templates(directory="templates")
 
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "Hello! I'm your bot. Send me a message and I'll echo it back."
-    )
+    if update.message:
+        await update.message.reply_text(
+            "Hello! I'm your bot. Send me a message and I'll echo it back."
+        )
 
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.message:
+    if update.message and update.effective_chat:
         msg_data = {
             "chat_id": update.effective_chat.id,
             "username": update.effective_chat.username or "Unknown",
@@ -240,10 +245,19 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # API Routes
 @app.get("/health")
 async def health_check():
+    polling_status = "unknown"
+    if app_telegram and app_telegram.updater:
+        try:
+            polling_status = "running" if app_telegram.updater.running else "stopped"
+        except Exception:
+            polling_status = "error"
+
     return {
         "status": "ok",
         "bot_status": bot_status,
+        "polling_status": polling_status,
         "uptime_seconds": (datetime.now() - start_time).total_seconds(),
+        "start_time": start_time.isoformat(),
     }
 
 
@@ -269,6 +283,7 @@ async def dashboard(request: Request):
             "request": request,
             "bot_status": bot_status,
             "uptime_seconds": int((datetime.now() - start_time).total_seconds()),
+            "start_time": start_time.strftime("%Y-%m-%d %H:%M:%S"),
             "message_count": len(recent_messages),
             "recent_messages": recent_messages[:10],
             "my_chat_id": MY_CHAT_ID,
@@ -302,6 +317,7 @@ async def dashboard_send(
         message_thread_id = int(topic) if recipient == "group" and topic else None
         await send_msg(chat_id=chat_id, message=text, message_thread_id=message_thread_id)
         success = True
+        error_msg = None
     except Exception as e:
         success = False
         error_msg = str(e)
@@ -314,6 +330,7 @@ async def dashboard_send(
             "request": request,
             "bot_status": bot_status,
             "uptime_seconds": int((datetime.now() - start_time).total_seconds()),
+            "start_time": start_time.strftime("%Y-%m-%d %H:%M:%S"),
             "message_count": len(recent_messages),
             "recent_messages": recent_messages[:10],
             "my_chat_id": MY_CHAT_ID,
@@ -346,7 +363,7 @@ async def dashboard_form(request: Request):
         {
             "request": request,
             "topics": topics,
-            "selected_topic": Topic.DailyFindReport.value,
+            "selected_topic": Topic.DailyFinReport.value,
         },
     )
 
