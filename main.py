@@ -1,7 +1,9 @@
+import argparse
 import sys
 from pathlib import Path
 import asyncio
 import logging
+import logging.handlers
 import io
 from datetime import datetime
 from contextlib import asynccontextmanager
@@ -33,12 +35,40 @@ from config import BOT_TOKEN, MY_CHAT_ID, SUPER_GROUP_ID, Topic
 import commands
 
 
-# Configure logging
+# Configure logging (default to console, will be updated if log_file is specified)
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     level=logging.INFO,
 )
 logger = logging.getLogger(__name__)
+
+
+def setup_logging(log_file: str | None):
+    """Configure logging with optional file output and daily rotation."""
+    if log_file is None:
+        return
+
+    # Create rotating file handler - daily rotation, keep 7 days
+    file_handler = logging.handlers.TimedRotatingFileHandler(
+        log_file,
+        when='midnight',
+        interval=1,
+        backupCount=7,
+        encoding='utf-8',
+    )
+    file_handler.setLevel(logging.INFO)
+    file_handler.setFormatter(
+        logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+    )
+
+    # Remove default handler and add file handler
+    root_logger = logging.getLogger()
+    for handler in root_logger.handlers[:]:
+        root_logger.removeHandler(handler)
+    root_logger.addHandler(file_handler)
+    root_logger.setLevel(logging.INFO)
+
+    logger.info(f"Logging to file: {log_file}")
 
 # In-memory storage
 recent_messages = []
@@ -324,4 +354,11 @@ async def dashboard_form(request: Request):
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    parser = argparse.ArgumentParser(description="Telegram Bot with FastAPI")
+    parser.add_argument("-l", "--log-file", type=str, help="Path to log file (with daily rotation, 7 days retention)")
+    parser.add_argument("-p", "--port", type=int, default=8000, help="Port to listen on (default: 8000)")
+    args = parser.parse_args()
+
+    setup_logging(args.log_file)
+
+    uvicorn.run(app, host="0.0.0.0", port=args.port)
