@@ -427,8 +427,13 @@ async def dashboard_form(request: Request):
 if os.environ.get("TESTING"):
     @app.post("/test/clear-messages")
     async def clear_messages():
+        count = len(recent_messages)
         recent_messages.clear()
-        return {"success": True}
+        return {"success": True, "cleared": count}
+    
+    @app.get("/test/messages")
+    async def get_messages():
+        return {"messages": recent_messages[:10], "count": len(recent_messages)}
 
 
 if __name__ == "__main__":

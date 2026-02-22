@@ -52,7 +52,6 @@ def server():
 @pytest.fixture
 def browser_page(server):
     """Create a browser page for testing."""
-    # Clear messages before each test via API
     requests.post(f"{server}/test/clear-messages")
     
     with sync_playwright() as p:
@@ -81,14 +80,10 @@ class TestDashboardMessages:
         # Submit the form (select group + DailyFinReport topic by default)
         page.click("button:has-text('Send')")
         
-        # Wait for the HTMX response
-        page.wait_for_timeout(3000)
+        # Wait for the HTMX response and auto-refresh
+        page.wait_for_timeout(2000)
         
-        # Manually refresh messages list (since HTMX only updates #send-result)
-        page.click("text=Refresh")
-        page.wait_for_timeout(1000)
-        
-        # Check that the first line appears in recent messages
+        # Check that the first line appears in recent messages (auto-updated)
         # The messages list has id="messages-list"
         recent_messages = page.locator("#messages-list .bg-gray-700").first
         expect(recent_messages).to_be_visible()
@@ -122,11 +117,7 @@ class TestDashboardMessages:
         
         page.wait_for_timeout(2000)
         
-        # Refresh messages list
-        page.click("text=Refresh")
-        page.wait_for_timeout(1000)
-        
-        # Verify Alert topic is shown
+        # Verify Alert topic is shown (auto-updated)
         recent = page.locator("#messages-list .bg-gray-700").first
         expect(recent).to_contain_text("Alert message")
         expect(recent).to_contain_text("Topic: Alert")
@@ -146,11 +137,7 @@ class TestDashboardMessages:
         
         page.wait_for_timeout(2000)
         
-        # Refresh messages list
-        page.click("text=Refresh")
-        page.wait_for_timeout(1000)
-        
-        # Verify message appears (sent to my chat id)
+        # Verify message appears (sent to my chat id) - auto-updated
         recent = page.locator("#messages-list .bg-gray-700").first
         expect(recent).to_contain_text("Direct message")
         # Topic should not be shown for direct messages
@@ -161,19 +148,19 @@ class TestDashboardMessages:
         page = browser_page
         
         # Send message via API
-        requests.post(f"{server}/send", json={
+        resp = requests.post(f"{server}/send", json={
             "topic": "DailyFinReport",
             "text": "API message line 1\nSecond line"
         })
+        assert resp.status_code == 200
         
         # Navigate to dashboard
         page.goto(server)
         
-        # Refresh messages list to see the new message
-        page.click("text=Refresh")
+        # Wait for page load - message should be there already
         page.wait_for_timeout(1000)
         
-        # Verify message appears at top
+        # Verify message appears at top (should auto-update)
         recent = page.locator("#messages-list .bg-gray-700").first
         expect(recent).to_contain_text("API message line 1")
         expect(recent).to_contain_text("Topic: DailyFinReport")
@@ -184,16 +171,16 @@ class TestDashboardMessages:
         page = browser_page
         
         # Send message via API to self
-        requests.post(f"{server}/send", json={
+        resp = requests.post(f"{server}/send", json={
             "sendToMe": True,
             "text": "Direct API message"
         })
+        assert resp.status_code == 200
         
         # Navigate to dashboard
         page.goto(server)
         
-        # Refresh messages list
-        page.click("text=Refresh")
+        # Wait for page load
         page.wait_for_timeout(1000)
         
         # Verify message appears
