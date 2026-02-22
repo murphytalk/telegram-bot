@@ -14,6 +14,10 @@
 - Added TESTING env var and /test/clear-messages endpoint for test support
 - Configured Playwright to use system Chrome at /usr/bin/google-chrome-stable
 - Created requirements-test.txt with pytest, playwright, requests
+- Fixed dashboard auto-update: form submission now triggers HTMX refresh of messages list
+- Fixed index.html template to display topic and direction indicator (matching messages.html)
+- Added link to Swagger docs at /docs from dashboard
+- Added periodic polling (every 5 seconds) to auto-refresh messages list for API sends
 
 ## 2026-02-21
 
