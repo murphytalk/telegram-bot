@@ -6,6 +6,14 @@
 - Suppressed httpx INFO logs by setting logging level to WARNING
 - Added polling_status field to /health endpoint to check bot polling status
 - Updated dashboard to poll /health every 10 minutes and display Running (green) or Down (red) status
+- Added Alert topic (value=3) to Topic enum in config.py
+- Changed /send handler: chat_id fixed to SUPER_GROUP_ID, topic mandatory, added sendToMe bool field
+- Added log_sent_message decorator to automatically log sent messages to recent_messages
+- Created unit tests (tests/test_send.py) for /send endpoint with 9 test cases
+- Created Playwright frontend tests (tests/test_frontend.py) for dashboard message functionality
+- Added TESTING env var and /test/clear-messages endpoint for test support
+- Configured Playwright to use system Chrome at /usr/bin/google-chrome-stable
+- Created requirements-test.txt with pytest, playwright, requests
 
 ## 2026-02-21
 

@@ -27,6 +27,8 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
+import os
+
 # Get projects directory (2 levels up from this file)
 _projects_dir = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_projects_dir))
@@ -169,6 +171,7 @@ async def send_msg(
     message: str,
     message_thread_id: int | None = None,
     df: pd.DataFrame | None = None,
+    dry_run: bool = False,
 ):
     """
     Send a message with optional DataFrame attachment.
@@ -178,7 +181,14 @@ async def send_msg(
         message: Message text (valid MarkdownV2)
         message_thread_id: Message thread ID (omit for MY_CHAT_ID)
         df: Optional pandas DataFrame to include
+        dry_run: If True, skip actual API call (for testing)
     """
+    if dry_run:
+        return
+
+    if os.environ.get("TESTING"):
+        return  # Skip actual API call in test mode
+
     if not app_telegram:
         raise RuntimeError("Bot not initialized")
 
@@ -412,6 +422,13 @@ async def dashboard_form(request: Request):
             "selected_topic": Topic.DailyFinReport.value,
         },
     )
+
+
+if os.environ.get("TESTING"):
+    @app.post("/test/clear-messages")
+    async def clear_messages():
+        recent_messages.clear()
+        return {"success": True}
 
 
 if __name__ == "__main__":

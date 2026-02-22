@@ -187,7 +187,7 @@ target/
 v/
 v-*/
 .ipynb_checkpoints/
-
+.pytest*/
 flycheck*
 
 node_modules/
