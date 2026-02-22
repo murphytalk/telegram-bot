@@ -1,10 +1,11 @@
 {% for msg in recent_messages %}
 <div class="bg-gray-700 rounded p-3">
     <div class="flex justify-between text-sm text-gray-400">
-        <span>@{{ msg.username }}</span>
+        <span>{% if msg.direction == 'sent' %}📤 Sent to {{ msg.chat_id }}{% else %}@{{ msg.username }}{% endif %}</span>
         <span>{{ msg.timestamp }}</span>
     </div>
     <p class="mt-1">{{ msg.text }}</p>
+    {% if msg.topic %}<p class="text-xs text-blue-400">Topic: {{ msg.topic }}</p>{% endif %}
 </div>
 {% else %}
 <p class="text-gray-500">No messages yet</p>

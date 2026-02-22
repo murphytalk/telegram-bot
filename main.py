@@ -8,7 +8,7 @@ import io
 from datetime import datetime
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request, Form
+from fastapi import FastAPI, Request, Form, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -78,13 +78,42 @@ recent_messages = []
 start_time = datetime.now()
 bot_status = "starting"
 
+
+def log_sent_message(func):
+    """Decorator to automatically log sent messages."""
+    async def wrapper(*args, **kwargs):
+        result = await func(*args, **kwargs)
+        text = kwargs.get("message", "")
+        topic = kwargs.get("message_thread_id")
+        if topic is not None:
+            try:
+                topic = Topic(topic).name
+            except ValueError:
+                topic = str(topic)
+        chat_id = kwargs.get("chat_id", "")
+        first_line = text.split('\n')[0] if text else ""
+        msg_data = {
+            "chat_id": chat_id,
+            "username": "bot",
+            "text": first_line,
+            "timestamp": datetime.now().isoformat(),
+            "topic": topic,
+            "direction": "sent",
+        }
+        recent_messages.insert(0, msg_data)
+        if len(recent_messages) > 50:
+            recent_messages.pop()
+        return result
+    return wrapper
+
 # Global application reference
 app_telegram: Application | None = None
 
 
 class SendMessageRequest(BaseModel):
-    chat_id: str
+    topic: str | None = None
     text: str
+    sendToMe: bool = False
 
 
 def _render_dataframe_ascii(df: pd.DataFrame) -> str:
@@ -134,6 +163,7 @@ def _render_dataframe_as_image(df: pd.DataFrame) -> io.BytesIO:
     return buf
 
 
+@log_sent_message
 async def send_msg(
     chat_id: str,
     message: str,
@@ -264,13 +294,29 @@ async def health_check():
 @app.post("/send")
 async def send_message(req: SendMessageRequest):
     if not app_telegram:
-        return {"error": "Bot not initialized"}, 500
+        raise HTTPException(status_code=500, detail="Bot not initialized")
 
     try:
-        await send_msg(chat_id=req.chat_id, message=req.text)
-        return {"success": True, "chat_id": req.chat_id}
+        if req.sendToMe:
+            chat_id = MY_CHAT_ID
+            message_thread_id = None
+            topic_name = None
+        else:
+            if not req.topic:
+                raise HTTPException(status_code=400, detail="topic is required when sending to group")
+            chat_id = SUPER_GROUP_ID
+            topic_enum = Topic[req.topic]
+            message_thread_id = topic_enum.value
+            topic_name = req.topic
+
+        await send_msg(chat_id=chat_id, message=req.text, message_thread_id=message_thread_id)
+        return {"success": True, "topic": topic_name, "message_thread_id": message_thread_id}
+    except KeyError:
+        raise HTTPException(status_code=400, detail=f"Invalid topic: {req.topic}")
+    except HTTPException:
+        raise
     except Exception as e:
-        return {"error": str(e)}, 400
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 # Dashboard Routes

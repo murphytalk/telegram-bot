@@ -9,3 +9,4 @@ SUPER_GROUP_ID = "-1003829667698"
 
 class Topic(Enum):
     DailyFinReport = 2
+    Alert = 3
